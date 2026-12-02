@@ -1,0 +1,145 @@
+"""Farol da Solaris: estados dos projetos, alertas só em mudança e mensagem de status que se edita sozinha."""
+import json
+import sys
+import time
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
+
+import discord
+import pytest
+
+from nucleo.banco import Banco
+from tests.fabrica import com_banco
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "bot"))
+from cogs import ecossistema as eco  # noqa: E402
+
+
+def test_calcular_estados_marca_quem_nunca_deu_sinal_e_quem_sumiu():
+    agora = 10_000
+    vistos = {"vulpus": {"ultimo_visto": agora - 30, "versao": "1.43.0"}, "istar": {"ultimo_visto": agora - 300, "versao": "0.1.0"}, "pctc": {"ultimo_visto": agora - 900, "versao": "0.1.0"}}
+    e = eco.calcular_estados(["vulpus", "istar", "pctc", "sonhe"], vistos, agora)
+    assert [e[p]["estado"] for p in ("vulpus", "istar", "pctc", "sonhe")] == ["online", "atrasado", "offline", "sem_sinal"]
+    assert e["vulpus"]["versao"] == "1.43.0" and e["sonhe"]["versao"] == ""
+
+
+def test_mudancas_ignora_primeira_leitura_e_so_acusa_quem_mudou():
+    depois = {"vulpus": {"estado": "offline"}, "istar": {"estado": "online"}, "sonhe": {"estado": "online"}}
+    assert eco.mudancas({"vulpus": "online", "istar": "online"}, depois) == [("vulpus", "online", "offline")]
+    assert eco.mudancas({}, depois) == []
+
+
+def test_embed_de_status_mostra_estado_sem_dado_de_comunidade():
+    agora = time.time()
+    estados = eco.calcular_estados(["vulpus", "sonhe"], {"vulpus": {"ultimo_visto": int(agora) - 5, "versao": "1.43.0"}}, agora)
+    e = eco.montar_embed(estados, agora, 0xF5B942)
+    assert "🟢" in e.description and "VULPUS · Kiza" in e.description and "⚪" in e.description and "v1.43.0" in e.description
+    assert "Só estado de operação" in e.footer.text
+
+
+def _cog(b: Banco, canal=None, estado_vistos=None):
+    logs = SimpleNamespace(send=AsyncMock())
+    canais = {10: logs}
+    if canal is not None:
+        canais[20] = canal
+    bot = SimpleNamespace(
+        banco=b, cfg=SimpleNamespace(segredos_projetos={"vulpus": "s", "istar": "s", "sonhe": "s"}),
+        personalidade=SimpleNamespace(atual=SimpleNamespace(cor=0x123456)),
+        get_channel=lambda i: canais.get(i),
+    )
+    cog = eco.Ecossistema.__new__(eco.Ecossistema)
+    cog.bot, cog._ultimo_edit = bot, 0.0
+    return cog, logs
+
+
+async def _heartbeat(b: Banco, projeto: str, quando: float, versao="1.0"):
+    await b.executar("INSERT OR REPLACE INTO ponte_projetos (projeto, versao, ping_ms, uptime_s, ultimo_visto) VALUES (?, ?, 0, 0, ?)", (projeto, versao, int(quando)))
+
+
+def test_ciclo_primeira_vez_nao_alerta_e_depois_avisa_so_a_mudanca():
+    async def corpo(b: Banco):
+        await b.set_config("canal_logs", 10)
+        cog, logs = _cog(b)
+        agora = time.time()
+        await _heartbeat(b, "vulpus", agora - 10)
+        await cog._ciclo()
+        assert not logs.send.await_count, "primeira leitura só registra"
+        assert json.loads(await b.get_config("ecossistema_estados"))["vulpus"] == "online"
+        await cog._ciclo()
+        assert not logs.send.await_count, "sem mudança, sem alerta"
+        await _heartbeat(b, "vulpus", agora - 1000)  # sumiu
+        await cog._ciclo()
+        assert logs.send.await_count == 1 and "fora do ar" in logs.send.await_args.kwargs["embed"].title
+        await cog._ciclo()
+        assert logs.send.await_count == 1, "o mesmo estado não repete o alerta"
+
+    com_banco(corpo)
+
+
+def test_evento_grave_novo_vai_para_a_equipe_e_o_antigo_nao():
+    async def corpo(b: Banco):
+        await b.set_config("canal_logs", 10)
+        await b.executar("INSERT INTO ponte_eventos (ts, projeto, tipo, codigo, detalhe) VALUES (1, 'istar', 'erro_grave', 'velho', '')")
+        cog, logs = _cog(b)
+        await cog._eventos_novos()  # marca o ponto: histórico antigo não gera alerta
+        assert not logs.send.await_count
+        await b.executar("INSERT INTO ponte_eventos (ts, projeto, tipo, codigo, detalhe) VALUES (2, 'istar', 'bot_online', 'pronto', '')")
+        await b.executar("INSERT INTO ponte_eventos (ts, projeto, tipo, codigo, detalhe) VALUES (3, 'istar', 'erro_grave', 'inicio', '2 problemas')")
+        await cog._eventos_novos()
+        assert logs.send.await_count == 1
+        embed = logs.send.await_args.kwargs["embed"]
+        assert "ISTAR · Lua" in embed.title and "erro_grave" in embed.title and "inicio" in embed.description
+        await cog._eventos_novos()
+        assert logs.send.await_count == 1
+
+    com_banco(corpo)
+
+
+def _canal_status():
+    c = MagicMock(spec=discord.TextChannel)
+    c.id = 20
+    c.send = AsyncMock(return_value=SimpleNamespace(id=555))
+    c.get_partial_message = MagicMock(return_value=SimpleNamespace(edit=AsyncMock()))
+    return c
+
+
+def test_status_posta_uma_vez_e_depois_edita_a_mesma_mensagem():
+    async def corpo(b: Banco):
+        await b.set_config("canal_status", 20)
+        canal = _canal_status()
+        cog, _ = _cog(b, canal)
+        estados = eco.calcular_estados(["vulpus"], {}, time.time())
+        await cog._atualizar_mensagem(estados)
+        assert canal.send.await_count == 1 and await b.get_config_int("ecossistema_msg_status") == 555
+        await cog._atualizar_mensagem(estados)
+        assert canal.send.await_count == 1 and canal.get_partial_message.return_value.edit.await_count == 1
+
+    com_banco(corpo)
+
+
+def test_status_reposta_se_a_equipe_apagou_a_mensagem():
+    async def corpo(b: Banco):
+        await b.set_config("canal_status", 20)
+        await b.set_config("ecossistema_msg_status", 999)
+        canal = _canal_status()
+        canal.get_partial_message.return_value.edit = AsyncMock(side_effect=discord.NotFound(SimpleNamespace(status=404, reason="x"), "gone"))
+        cog, _ = _cog(b, canal)
+        await cog._atualizar_mensagem(eco.calcular_estados(["vulpus"], {}, time.time()))
+        assert canal.send.await_count == 1 and await b.get_config_int("ecossistema_msg_status") == 555
+
+    com_banco(corpo)
+
+
+def test_sem_canal_de_status_nao_quebra():
+    async def corpo(b: Banco):
+        cog, _ = _cog(b)
+        await cog._atualizar_mensagem({})  # nenhum canal configurado
+        await cog._ciclo()
+
+    com_banco(corpo)
+
+
+def test_comando_de_eventos_exige_moderador():
+    cog = eco.Ecossistema.__new__(eco.Ecossistema)
+    assert cog.eventos.checks
