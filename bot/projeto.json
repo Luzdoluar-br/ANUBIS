@@ -1,0 +1,30 @@
+{
+  "projeto": "anubis",
+  "nome": "ANÚBIS",
+  "servidor": "ANÚBIS",
+  "personalidade": "solaris",
+  "versao": "0.1.0",
+  "cogs_extras": [
+    "cogs.ecossistema"
+  ],
+  "tiquetes_comunidades": [
+    {
+      "chave": "vulpus",
+      "nome": "VULPUS",
+      "emoji": "🦊",
+      "descricao": "Minecraft Bedrock: raposas, clãs e Kitsune"
+    },
+    {
+      "chave": "sonhe",
+      "nome": "SONHE",
+      "emoji": "🌙",
+      "descricao": "Expedição, registros e o Subúrbio"
+    },
+    {
+      "chave": "anubis",
+      "nome": "ANÚBIS",
+      "emoji": "☥",
+      "descricao": "A Matriz e assuntos da rede"
+    }
+  ]
+}

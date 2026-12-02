@@ -1,0 +1,312 @@
+{
+  "cargos": [
+    {
+      "chave": "dono",
+      "nome": "☥ Anúbis",
+      "perms": "dono",
+      "cor": "#F5B942",
+      "exibir": true
+    },
+    {
+      "chave": "guardiao",
+      "nome": "Guardião",
+      "perms": "guardiao",
+      "cor": "#E0902B",
+      "exibir": true
+    },
+    {
+      "chave": "moderador",
+      "nome": "Vigia",
+      "perms": "moderador",
+      "cor": "#6FA8DC",
+      "exibir": true
+    },
+    {
+      "chave": "membro",
+      "nome": "Viajante",
+      "perms": "membro",
+      "cor": "#C9B8E8"
+    },
+    {
+      "chave": "silenciado",
+      "nome": "Silenciado",
+      "perms": "silenciado",
+      "cor": "#6B6B6B"
+    },
+    {
+      "chave": "eq_vulpus",
+      "nome": "🦊 VULPUS · Equipe",
+      "perms": "tag",
+      "cor": "#F28C38"
+    },
+    {
+      "chave": "eq_sonhe",
+      "nome": "🌙 SONHE · Equipe",
+      "perms": "tag",
+      "cor": "#9B8CD9"
+    }
+  ],
+  "categorias": [
+    {
+      "chave": "recepcao",
+      "nome": "☀️ RECEPÇÃO",
+      "visibilidade": "leitura",
+      "canais": [
+        {
+          "chave": "boas_vindas",
+          "nome": "🌅・boas-vindas",
+          "topico": "Quem chega na Matriz passa por aqui.",
+          "aliases": [
+            "boas-vindas",
+            "bem-vindo",
+            "bem-vindos"
+          ]
+        },
+        {
+          "chave": "regras",
+          "nome": "📜・regras",
+          "topico": "O que vale em todo o ecossistema.",
+          "aliases": [
+            "regras"
+          ],
+          "mensagem": {
+            "titulo": "Regras da Matriz",
+            "cor": "#F5B942",
+            "texto": "1. Respeito vem primeiro: nada de ofensa, assédio, ódio ou conteúdo sexual.\n2. Sem spam, golpe, divulgação não combinada ou link suspeito.\n3. Cada comunidade da rede tem a própria equipe: resolva lá o que for de lá.\n4. Sem expor dados pessoais, seus ou de outras pessoas.\n5. A palavra da equipe encerra a discussão; discorda? Abra um tíquete, com calma.\n\nQuebrar uma regra leva a aviso, silêncio ou banimento, conforme a gravidade."
+          }
+        },
+        {
+          "chave": "anuncios",
+          "nome": "📣・anúncios",
+          "tipo": "anuncio",
+          "topico": "Avisos oficiais da Matriz.",
+          "aliases": [
+            "anuncios",
+            "avisos"
+          ]
+        },
+        {
+          "chave": "servidores",
+          "funcao": "servidores",
+          "nome": "♊☏-servidores-☏♊",
+          "topico": "Todas as comunidades da rede Anúbis.",
+          "aliases": [
+            "servidores"
+          ],
+          "mensagem": {
+            "titulo": "♊ A rede Anúbis ♊",
+            "cor": "#F5B942",
+            "texto": "{rede}"
+          }
+        }
+      ]
+    },
+    {
+      "chave": "central",
+      "nome": "☥ CENTRAL ANÚBIS",
+      "visibilidade": "leitura",
+      "canais": [
+        {
+          "chave": "painel",
+          "nome": "🧭・painel-do-ecossistema",
+          "topico": "Como a rede funciona e o que cada guardiã cuida.",
+          "aliases": [
+            "painel"
+          ],
+          "mensagem": {
+            "titulo": "Painel do ecossistema",
+            "cor": "#F5B942",
+            "texto": "A Matriz é o farol. Aqui eu mostro se cada projeto está de pé, sem misturar o que acontece dentro de cada comunidade.\n\n**Como funciona:** cada projeto tem o próprio bot, o próprio banco e a própria memória. Eles só me avisam, por um canal assinado, que estão vivos ou que algo grave aconteceu.\n\nVeja o estado atual em **status-dos-projetos**."
+          }
+        },
+        {
+          "chave": "status",
+          "funcao": "status",
+          "nome": "🔆・status-dos-projetos",
+          "topico": "Estado em tempo real de cada projeto da rede.",
+          "aliases": [
+            "status"
+          ]
+        },
+        {
+          "chave": "mural",
+          "nome": "🖼️・mural",
+          "topico": "Novidades e bastidores da rede.",
+          "aliases": [
+            "mural"
+          ]
+        }
+      ]
+    },
+    {
+      "chave": "comunidade",
+      "nome": "💬 COMUNIDADE",
+      "adotar": [
+        "Canais de Texto",
+        "Text Channels"
+      ],
+      "canais": [
+        {
+          "chave": "geral",
+          "nome": "💬・geral",
+          "topico": "Conversa livre.",
+          "aliases": [
+            "geral",
+            "chat",
+            "general"
+          ]
+        },
+        {
+          "chave": "sugestoes",
+          "nome": "💡・sugestões",
+          "topico": "Use /sugerir. A comunidade vota.",
+          "aliases": [
+            "sugestoes"
+          ]
+        },
+        {
+          "chave": "midia",
+          "nome": "🖼️・mídia",
+          "topico": "Imagens, arte e capturas.",
+          "aliases": [
+            "midia",
+            "fotos"
+          ]
+        }
+      ]
+    },
+    {
+      "chave": "voz",
+      "nome": "🔊 VOZ",
+      "adotar": [
+        "Canais de Voz",
+        "Voice Channels"
+      ],
+      "canais": [
+        {
+          "chave": "voz_sala",
+          "nome": "🔊 Sala da Matriz",
+          "tipo": "voz",
+          "aliases": [
+            "Geral",
+            "General"
+          ]
+        },
+        {
+          "chave": "voz_quieta",
+          "nome": "🌙 Sala quieta",
+          "tipo": "voz"
+        }
+      ]
+    },
+    {
+      "chave": "tiquetes",
+      "nome": "🎫 TÍQUETES",
+      "visibilidade": "equipe",
+      "canais": [
+        {
+          "chave": "atendimento",
+          "nome": "🎫・atendimento",
+          "visibilidade": "leitura",
+          "topico": "Abra um tíquete para falar em particular com a equipe.",
+          "aliases": [
+            "atendimento",
+            "suporte"
+          ]
+        }
+      ]
+    },
+    {
+      "chave": "tiquetes_vulpus",
+      "nome": "🎫 TÍQUETES · VULPUS",
+      "visibilidade": "equipe",
+      "cargos_extra": [
+        "eq_vulpus"
+      ],
+      "canais": [
+        {
+          "chave": "fila_vulpus",
+          "nome": "📋・fila-vulpus",
+          "topico": "Os tíquetes da VULPUS abrem logo abaixo deste canal."
+        }
+      ]
+    },
+    {
+      "chave": "tiquetes_sonhe",
+      "nome": "🎫 TÍQUETES · SONHE",
+      "visibilidade": "equipe",
+      "cargos_extra": [
+        "eq_sonhe"
+      ],
+      "canais": [
+        {
+          "chave": "fila_sonhe",
+          "nome": "📋・fila-sonhe",
+          "topico": "Os tíquetes do SONHE abrem logo abaixo deste canal."
+        }
+      ]
+    },
+    {
+      "chave": "cortes",
+      "nome": "⚖️ CORTES",
+      "visibilidade": "equipe",
+      "canais": [
+        {
+          "chave": "corte_vulpus",
+          "nome": "⚖️・corte-vulpus",
+          "cargos_extra": [
+            "eq_vulpus"
+          ],
+          "topico": "Espaço da Corte da VULPUS na Matriz. A Kiza segue julgando dentro do servidor da VULPUS."
+        },
+        {
+          "chave": "corte_sonhe",
+          "nome": "⚖️・corte-sonhe",
+          "cargos_extra": [
+            "eq_sonhe"
+          ],
+          "topico": "Espaço reservado para a Corte do SONHE."
+        }
+      ]
+    },
+    {
+      "chave": "equipe",
+      "nome": "🛡️ EQUIPE",
+      "visibilidade": "equipe",
+      "canais": [
+        {
+          "chave": "comando",
+          "nome": "🛡️・comando",
+          "topico": "Conversa da equipe."
+        },
+        {
+          "chave": "logs",
+          "funcao": "logs",
+          "nome": "📋・registros",
+          "topico": "Registros do bot: moderação, erros e entradas.",
+          "aliases": [
+            "logs",
+            "registros"
+          ]
+        },
+        {
+          "chave": "denuncias",
+          "funcao": "denuncias",
+          "nome": "🚨・denúncias",
+          "topico": "Denúncias privadas dos membros.",
+          "aliases": [
+            "denuncias"
+          ]
+        },
+        {
+          "chave": "auditoria",
+          "nome": "🔎・auditoria",
+          "topico": "Ações sensíveis e relatórios de coerência.",
+          "aliases": [
+            "auditoria"
+          ]
+        }
+      ]
+    }
+  ]
+}

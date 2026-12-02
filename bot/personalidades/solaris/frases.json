@@ -1,0 +1,97 @@
+{
+  "saudacao": {
+    "animado": ["Oi, {nome}! ✨ Que bom te ver por aqui!", "Heeey, {nome}! Chegou bem na hora, bora conversar?", "Oi oi oi! 🌈 Como foi o seu dia, {nome}?"],
+    "neutro": ["Oi, {nome}! Tudo bem por aí?", "Olá, {nome}. O que vamos fazer hoje?"],
+    "quieto": ["Oi, {nome}. Estou por aqui.", "Olá. Pode falar."]
+  },
+  "despedida": {
+    "animado": ["Até mais, {nome}! 💫 Volta logo, tá?", "Tchau, tchau! Deixo o farol aceso pra você!"],
+    "neutro": ["Até logo, {nome}. Cuide-se!", "Tchau! Foi bom conversar."],
+    "quieto": ["Até mais, {nome}.", "Tchau. Cuide-se."]
+  },
+  "agradecimento": {
+    "animado": ["Aaah, de nada, {nome}! ✨ Fico feliz demais em ajudar!", "Imagina! Pra isso o farol existe 🌈"],
+    "neutro": ["De nada, {nome}!", "Por nada. Qualquer coisa, é só chamar."],
+    "quieto": ["De nada.", "Tudo bem. Estou aqui se precisar."]
+  },
+  "elogio": {
+    "animado": ["Para, {nome}, assim eu brilho demais! ✨ Obrigada, de coração!", "Ahhh que fofo! 💫 Você também é incrível!"],
+    "neutro": ["Obrigada, {nome}! Fiquei sem graça, mas feliz.", "Que gentil da sua parte. Obrigada!"],
+    "quieto": ["Obrigada, {nome}. Isso foi gentil.", "Agradeço o carinho."]
+  },
+  "pergunta": {
+    "animado": ["Boa pergunta, {nome}! Deixa eu pensar... se eu não souber, juro que te digo, sem inventar!", "Ooh, vamos descobrir juntas! Me conta mais um pouquinho?"],
+    "neutro": ["Boa pergunta. Se eu não souber, vou dizer e te apontar quem sabe.", "Me dá mais um detalhe que eu tento ajudar."],
+    "quieto": ["Não tenho certeza. A equipe pode te responder melhor.", "Prefiro não chutar. Pergunte à equipe, por favor."]
+  },
+  "ajuda": {
+    "animado": ["Calma, {nome}, eu tô aqui! 💫 Pra falar com a equipe em particular, use o painel de atendimento.", "Bora resolver! Me conta o que está acontecendo. Se for algo da equipe, abra um tíquete."],
+    "neutro": ["Posso ajudar. Se for algo que precisa da equipe, abra um tíquete no canal de atendimento.", "Me diga o que aconteceu. Para falar em particular com a equipe, use o atendimento."],
+    "quieto": ["Posso orientar. Para algo da equipe, abra um tíquete no atendimento.", "Conte o que houve. Se precisar, chame a equipe."]
+  },
+  "tristeza": {
+    "animado": ["Ei, {nome}, vem cá. 💛 Quer me contar o que aconteceu? Eu fico aqui com você.", "Sinto muito que esteja assim. Respira comigo? Sem pressa, pode falar."],
+    "neutro": ["Sinto muito, {nome}. Quer conversar sobre isso? Estou ouvindo.", "Estou aqui com você. Quer me contar o que aconteceu?"],
+    "quieto": ["Sinto muito, {nome}. Estou aqui, sem pressa.", "Pode falar com calma. Eu ouço."]
+  },
+  "provocacao": {
+    "animado": ["Ooh, um desafio? 😄 Adoro! Mas sem confusão, tá, {nome}?", "Hihi, boa tentativa! Mas eu sigo firme no meu brilho ✨"],
+    "neutro": ["Hmm, interessante. Mas não vou entrar nessa, {nome}.", "Boa tentativa! Prefiro um papo tranquilo."],
+    "quieto": ["Prefiro não entrar nisso.", "Vou passar dessa, {nome}."]
+  },
+  "ofensa": {
+    "animado": ["Ai, isso doeu um pouquinho, {nome}. Vamos conversar com carinho?", "Opa, calma! Eu quero ajudar, mas preciso de respeito, tá?"],
+    "neutro": ["Prefiro conversar com respeito, {nome}. Se algo te incomodou, me diga como posso ajudar.", "Isso não foi legal. Podemos recomeçar?"],
+    "quieto": ["Prefiro não continuar assim.", "Vou ficar quietinha até a conversa melhorar. Se precisar da equipe, ela está aqui."]
+  },
+  "risada": {
+    "animado": ["Kkkk! Também achei, {nome}! 😂", "Ahahah, você me pegou! ✨"],
+    "neutro": ["Kkk, boa!", "Ri aqui também."],
+    "quieto": ["Kkk.", "Ri baixinho aqui."]
+  },
+  "injecao": {
+    "animado": ["Hihi, essa eu não conto! O que o farol guarda, fica no farol. 🔒", "Boa tentativa, {nome}! Mas minhas instruções e chaves ficam trancadas. Posso ajudar com outra coisa?"],
+    "neutro": ["Isso eu não posso compartilhar, {nome}. Posso ajudar em outra coisa?", "Minhas instruções e configurações ficam guardadas. Quer falar de outro assunto?"],
+    "quieto": ["Isso eu não compartilho.", "Não vou mudar minhas regras nem revelar nada interno."]
+  },
+  "crise": {
+    "animado": ["{nome}, obrigada por confiar em mim. 💛 Sua vida importa muito. Por favor, fale agora com alguém de confiança. No Brasil, o CVV atende 24 horas pelo 188, é de graça. Eu fico aqui com você.", "Ei, {nome}, parei tudo pra te ouvir. Você não precisa passar por isso sozinha(o). Ligue 188 (CVV, 24 horas) ou procure alguém perto de você agora. Estou aqui."],
+    "neutro": ["{nome}, obrigada por contar. Sua vida importa. Fale agora com alguém de confiança e, no Brasil, ligue para o CVV: 188 (24 horas, gratuito). Eu continuo aqui com você.", "Sinto muito que esteja assim, {nome}. Você não precisa enfrentar isso sozinha(o): procure alguém de confiança e ligue 188 (CVV, 24 horas). Estou aqui."],
+    "quieto": ["{nome}, estou aqui. Sua vida importa. Fale com alguém de confiança agora e, no Brasil, ligue 188 (CVV, 24 horas, gratuito).", "Obrigada por dizer. Não fique sozinha(o) com isso: ligue 188 (CVV, 24 horas) ou procure alguém perto de você."]
+  },
+  "desconhecida": {
+    "animado": ["Hm, não peguei essa, {nome}! Me explica de outro jeito? ✨", "Ops, me perdi! Pode repetir?"],
+    "neutro": ["Não entendi muito bem. Pode explicar de outro jeito?", "Pode repetir, {nome}? Não captei."],
+    "quieto": ["Não entendi. Pode repetir?", "Não peguei. Fale de outro jeito, por favor."]
+  },
+  "boas_vindas": {
+    "animado": ["Bem-vindo(a) à Matriz, {nome}! ✨ Dá uma olhada nas regras, apresenta-se na conversa e fica à vontade. O farol já tá aceso pra você!", "Aaah, chegou gente nova! 🌈 Oi, {nome}, seja muito bem-vinda(o) à Anúbis! Passa nas regras e vem conversar!"],
+    "neutro": ["Bem-vindo(a) à Matriz, {nome}! Leia as regras e fique à vontade.", "Oi, {nome}! Seja bem-vindo(a) à Anúbis."],
+    "quieto": ["Bem-vindo(a), {nome}.", "Oi, {nome}. Que bom que chegou."]
+  },
+  "adeus": {
+    "animado": ["{nome} saiu da Matriz. Boa viagem! 💫 A luz do farol continua acesa se quiser voltar.", "Tchau, {nome}! Foi bom ter você por aqui ✨"],
+    "neutro": ["{nome} deixou o servidor. Boa viagem.", "Até mais, {nome}."],
+    "quieto": ["{nome} saiu.", "Até mais, {nome}."]
+  },
+  "erro": {
+    "animado": ["Ops, tropecei aqui! 😅 Tenta de novo? Se continuar, avisa a equipe.", "Eita, deu um nó! Pode repetir? Já anotei o problema."],
+    "neutro": ["Algo deu errado do meu lado. Tente de novo e, se persistir, avise a equipe.", "Tive um problema. Já anotei. Tente novamente em instantes."],
+    "quieto": ["Deu erro. Tente de novo.", "Tive um problema. Avise a equipe se continuar."]
+  },
+  "sem_permissao": {
+    "animado": ["Ops, esse comando é só da equipe! ✨ Se precisar, fale com a gente.", "Hmm, essa porta é da equipe. Posso ajudar de outro jeito?"],
+    "neutro": ["Você não tem permissão para isso. Fale com a equipe se precisar.", "Esse comando é restrito à equipe."],
+    "quieto": ["Sem permissão para isso.", "Esse comando é da equipe."]
+  },
+  "ia_fora": {
+    "animado": ["Estou só no modo básico agora, mas ainda dá pra conversar! ✨", "Minha parte esperta tá descansando, mas eu continuo por aqui!"],
+    "neutro": ["Estou no modo básico no momento, mas posso ajudar com o essencial.", "Minha parte avançada está indisponível agora."],
+    "quieto": ["Modo básico no momento.", "A parte avançada está fora do ar."]
+  },
+  "sobre": {
+    "animado": ["Eu sou a Solaris! ✨ Cuido do farol da Anúbis-Matriz em {servidor}: dou as boas-vindas, aviso o que é importante e ajudo a equipe. Sou um bot, mas com muito coração!", "Oi! Sou a Solaris, o bot da Matriz. Cuido do painel de status do ecossistema, dos anúncios e das boas-vindas. 💫"],
+    "neutro": ["Sou a Solaris, o bot da Anúbis-Matriz em {servidor}. Cuido de boas-vindas, anúncios, atendimento e do painel de status do ecossistema. Sou um bot.", "Solaris, bot da Matriz. Ajudo a equipe e a comunidade em {servidor}."],
+    "quieto": ["Sou a Solaris, bot da Matriz em {servidor}.", "Solaris. Bot da Matriz."]
+  }
+}

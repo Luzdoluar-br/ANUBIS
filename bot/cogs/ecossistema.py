@@ -1,0 +1,143 @@
+"""Solaris: farol do ecossistema. Mostra se cada projeto está vivo (heartbeat assinado) e avisa a equipe quando o estado muda ou chega um evento grave.
+Nada de conteúdo de comunidade passa por aqui: só estado, versão e eventos de operação."""
+from __future__ import annotations
+
+import json
+import logging
+import time
+
+import discord
+from discord import app_commands
+from discord.ext import commands, tasks
+
+from nucleo.ponte import estado_de
+from nucleo.util import NIVEL_MODERADOR, exigir_nivel, enviar_log, responder
+
+log = logging.getLogger("anubis.ecossistema")
+
+ROTULOS = {"anubis": "ANÚBIS · Solaris", "vulpus": "VULPUS · Kiza", "istar": "ISTAR · Lua", "sonhe": "SONHE · Madotsuki", "pctc": "PCTC · Sin"}
+ICONES = {"online": "🟢", "atrasado": "🟡", "offline": "🔴", "sem_sinal": "⚪"}
+TEXTO_ESTADO = {"online": "no ar", "atrasado": "atrasado", "offline": "fora do ar", "sem_sinal": "sem sinal ainda"}
+EVENTOS_GRAVES = {"erro_grave", "alerta_raid", "sincronizacao_falhou"}
+
+
+def calcular_estados(esperados: list[str], vistos: dict[str, dict], agora: float) -> dict[str, dict]:
+    """Estado de cada projeto esperado (e de qualquer outro que tenha dado sinal)."""
+    saida: dict[str, dict] = {}
+    for p in sorted(set(esperados) | set(vistos)):
+        r = vistos.get(p) or {}
+        saida[p] = {"estado": estado_de(int(r.get("ultimo_visto") or 0), agora), "versao": str(r.get("versao") or ""), "ultimo_visto": int(r.get("ultimo_visto") or 0)}
+    return saida
+
+
+def mudancas(antes: dict[str, str], depois: dict[str, dict]) -> list[tuple[str, str, str]]:
+    """(projeto, estado_antigo, estado_novo) só para quem já era conhecido e mudou. Primeira leitura não gera alerta."""
+    return [(p, antes[p], d["estado"]) for p, d in depois.items() if p in antes and antes[p] != d["estado"]]
+
+
+def montar_embed(estados: dict[str, dict], agora: float, cor: int) -> discord.Embed:
+    linhas = []
+    for p, d in estados.items():
+        quando = f" · visto há {max(0, int(agora - d['ultimo_visto']))}s" if d["ultimo_visto"] else ""
+        versao = f" · v{d['versao']}" if d["versao"] else ""
+        linhas.append(f"{ICONES[d['estado']]} **{ROTULOS.get(p, p)}** — {TEXTO_ESTADO[d['estado']]}{versao}{quando}")
+    e = discord.Embed(title="🔆 Status dos projetos", description="\n".join(linhas) or "Nenhum projeto registrado ainda.", colour=cor)
+    e.set_footer(text="Atualizado automaticamente a cada minuto. Só estado de operação, nada de dentro das comunidades.")
+    return e
+
+
+class Ecossistema(commands.Cog):
+    def __init__(self, bot) -> None:
+        self.bot = bot
+        self._ultimo_edit = 0.0
+
+    async def cog_load(self) -> None:
+        self.vigia.start()
+
+    async def cog_unload(self) -> None:
+        self.vigia.cancel()
+
+    async def _estados(self) -> dict[str, dict]:
+        linhas = await self.bot.banco.todos("SELECT projeto, versao, ultimo_visto FROM ponte_projetos")
+        vistos = {r["projeto"]: dict(r) for r in linhas}
+        esperados = [p for p in self.bot.cfg.segredos_projetos if p != "anubis"]
+        return calcular_estados(esperados, vistos, time.time())
+
+    ecossistema = app_commands.Group(name="ecossistema", description="Estado dos projetos da rede Anúbis", guild_only=True)
+
+    @ecossistema.command(name="status", description="Mostra se cada projeto da rede está no ar")
+    async def status(self, inter: discord.Interaction) -> None:
+        estados = await self._estados()
+        embed = montar_embed(estados, time.time(), self.bot.personalidade.atual.cor)
+        await inter.response.send_message(embed=embed, ephemeral=True)
+
+    @ecossistema.command(name="eventos", description="Últimos eventos de operação enviados pelos projetos")
+    @exigir_nivel(NIVEL_MODERADOR)
+    async def eventos(self, inter: discord.Interaction) -> None:
+        linhas = await self.bot.banco.todos("SELECT ts, projeto, tipo, codigo, detalhe FROM ponte_eventos ORDER BY id DESC LIMIT 10")
+        if not linhas:
+            return await responder(inter, "Nenhum evento registrado ainda.")
+        texto = "\n".join(f"<t:{r['ts']}:R> **{ROTULOS.get(r['projeto'], r['projeto'])}** · {r['tipo']}" + (f" · {r['codigo']}" if r["codigo"] else "") + (f" · {r['detalhe']}" if r["detalhe"] else "") for r in linhas)
+        await responder(inter, texto[:1900])
+
+    # ------------------------------------------------------------------ vigia
+    @tasks.loop(seconds=60)
+    async def vigia(self) -> None:
+        try:
+            await self._ciclo()
+        except Exception:
+            log.exception("falha no ciclo do ecossistema")
+
+    @vigia.before_loop
+    async def _antes(self) -> None:
+        await self.bot.wait_until_ready()
+
+    async def _ciclo(self) -> None:
+        banco = self.bot.banco
+        estados = await self._estados()
+        antes = json.loads(await banco.get_config("ecossistema_estados", "{}") or "{}")
+        for projeto, velho, novo in mudancas(antes, estados):
+            piora = novo in ("offline", "atrasado")
+            await enviar_log(self.bot, f"{ICONES[novo]} {ROTULOS.get(projeto, projeto)}: {TEXTO_ESTADO[velho]} → {TEXTO_ESTADO[novo]}", "Mudança de estado detectada pelo farol.", 0xE74C3C if piora else 0x2ECC71)
+        await banco.set_config("ecossistema_estados", json.dumps({p: d["estado"] for p, d in estados.items()}))
+        await self._eventos_novos()
+        await self._atualizar_mensagem(estados)
+
+    async def _eventos_novos(self) -> None:
+        banco = self.bot.banco
+        ultimo = await banco.get_config_int("ecossistema_ultimo_evento")
+        if not ultimo:  # primeira vez: não avisa histórico antigo, só marca o ponto
+            linha = await banco.um("SELECT MAX(id) AS m FROM ponte_eventos")
+            await banco.set_config("ecossistema_ultimo_evento", int((linha or {})["m"] or 0) + 1)
+            return
+        novos = await banco.todos("SELECT id, projeto, tipo, codigo, detalhe FROM ponte_eventos WHERE id >= ? ORDER BY id LIMIT 20", (ultimo,))
+        for r in novos:
+            if r["tipo"] in EVENTOS_GRAVES:
+                await enviar_log(self.bot, f"⚠️ {ROTULOS.get(r['projeto'], r['projeto'])}: {r['tipo']}", f"{r['codigo']} {r['detalhe']}".strip() or "Sem detalhe.", 0xE74C3C)
+        if novos:
+            await banco.set_config("ecossistema_ultimo_evento", novos[-1]["id"] + 1)
+
+    async def _atualizar_mensagem(self, estados: dict[str, dict]) -> None:
+        canal_id = await self.bot.banco.get_config_int("canal_status")
+        canal = self.bot.get_channel(canal_id) if canal_id else None
+        if not isinstance(canal, discord.TextChannel):
+            return
+        embed = montar_embed(estados, time.time(), self.bot.personalidade.atual.cor)
+        msg_id = await self.bot.banco.get_config_int("ecossistema_msg_status")
+        try:
+            if msg_id:
+                await canal.get_partial_message(msg_id).edit(embed=embed)
+                return
+        except discord.NotFound:
+            pass  # a equipe apagou a mensagem: posta outra
+        except discord.HTTPException:
+            return
+        try:
+            msg = await canal.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+            await self.bot.banco.set_config("ecossistema_msg_status", msg.id)
+        except discord.HTTPException:
+            log.warning("não consegui postar o status no canal")
+
+
+async def setup(bot) -> None:
+    await bot.add_cog(Ecossistema(bot))
