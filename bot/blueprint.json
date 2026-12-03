@@ -270,6 +270,61 @@
       ]
     },
     {
+      "chave": "admin_vulpus",
+      "nome": "📂 ADMINISTRAÇÃO · VULPUS",
+      "visibilidade": "equipe",
+      "cargos_extra": [
+        "eq_vulpus"
+      ],
+      "canais": [
+        {
+          "chave": "den_vulpus",
+          "nome": "🚨・denuncias-vulpus",
+          "topico": "Denúncias da comunidade VULPUS. Em preparação: até a migração, a Kiza ainda trata no servidor da VULPUS."
+        },
+        {
+          "chave": "parc_vulpus",
+          "nome": "🤝・parcerias-vulpus",
+          "topico": "Pedidos e gestão de parcerias da VULPUS. Em preparação: ainda tratados no servidor da VULPUS."
+        },
+        {
+          "chave": "rank_vulpus",
+          "nome": "🏅・ranks-vulpus",
+          "topico": "Pedidos de rank da VULPUS. Em preparação: ainda tratados no servidor da VULPUS."
+        },
+        {
+          "chave": "saldo_vulpus",
+          "nome": "💰・saldo-vulpus",
+          "topico": "Feedback de saldo da VULPUS. Em preparação: ainda tratado no servidor da VULPUS."
+        },
+        {
+          "chave": "reg_vulpus",
+          "nome": "📋・registros-vulpus",
+          "topico": "Registros administrativos da VULPUS (punições, decisões das cortes)."
+        }
+      ]
+    },
+    {
+      "chave": "admin_sonhe",
+      "nome": "📂 ADMINISTRAÇÃO · SONHE",
+      "visibilidade": "equipe",
+      "cargos_extra": [
+        "eq_sonhe"
+      ],
+      "canais": [
+        {
+          "chave": "den_sonhe",
+          "nome": "🚨・denuncias-sonhe",
+          "topico": "Denúncias da comunidade SONHE. Em preparação: até a migração, a Madotsuki ainda trata no servidor da SONHE."
+        },
+        {
+          "chave": "reg_sonhe",
+          "nome": "📋・registros-sonhe",
+          "topico": "Registros administrativos da SONHE (punições, decisões das cortes)."
+        }
+      ]
+    },
+    {
       "chave": "equipe",
       "nome": "🛡️ EQUIPE",
       "visibilidade": "equipe",
