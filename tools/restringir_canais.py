@@ -4,7 +4,7 @@ O token vem de DISCORD_TOKEN (nunca de argumento) e nunca é impresso.
 
 ATENÇÃO: os repositórios são PÚBLICOS. Guarde os planos com IDs reais fora deles (ex.: Projetos/_reorganizacao-privado/).
 Plano (JSON): {"canais": [{"id": 1, "esconder_de_everyone": true,
-                           "cargos": {"<id do cargo>": {"ver": true, "enviar": true, "historico": true}}}]}
+                           "cargos": {"<id do cargo>": {"ver": true, "enviar": true, "historico": true, "conectar": true, "falar": true}}}]}
 
     DISCORD_TOKEN=... python tools/restringir_canais.py --guild 123 --plano plano.json [--aplicar] [--backup pasta]
     DISCORD_TOKEN=... python tools/restringir_canais.py --guild 123 --restaurar backup.json [--aplicar]
@@ -92,6 +92,10 @@ async def executar(token: str, guild_id: int, *, plano: dict | None, backup: dic
                     ow.view_channel = bool(p.get("ver", True))
                     ow.read_message_history = bool(p.get("historico", True))
                     ow.send_messages = bool(p.get("enviar", False))
+                    if "conectar" in p:
+                        ow.connect = bool(p["conectar"])
+                    if "falar" in p:
+                        ow.speak = bool(p["falar"])
                     await ch.set_permissions(papel, overwrite=ow, reason="Reorganização: acesso explícito da equipe")
                 await asyncio.sleep(0.6)
             print("Aplicado.")

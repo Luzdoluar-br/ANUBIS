@@ -5,7 +5,7 @@ O token vem de DISCORD_TOKEN (nunca de argumento) e nunca é impresso.
 ATENÇÃO: os repositórios são PÚBLICOS. Guarde os planos com IDs reais fora deles (ex.: Projetos/_reorganizacao-privado/).
 
 Plano (JSON): {"cargos": [{"id": 1, "definir": ["view_channel", "send_messages"]},        # conjunto exato
-                          {"id": 2, "adicionar": ["manage_messages"], "remover": ["mention_everyone"]}]}   # ajuste parcial
+                          {"id": 2, "adicionar": ["manage_messages"], "remover": ["mention_everyone"], "mencionavel": false}]}   # ajuste parcial
 Use id igual ao do servidor para ajustar @everyone.
 
     DISCORD_TOKEN=... python tools/ajustar_cargos.py --guild 123 --plano plano.json [--aplicar] [--backup pasta]
@@ -30,7 +30,7 @@ def validar_plano(plano: dict, nomes_validos: set[str] | None = None) -> list[st
     for i, c in enumerate(plano.get("cargos", [])):
         if not isinstance(c.get("id"), int):
             erros.append(f"cargos[{i}]: falta o id numérico")
-        if "definir" not in c and not c.get("adicionar") and not c.get("remover"):
+        if "definir" not in c and not c.get("adicionar") and not c.get("remover") and "mencionavel" not in c:
             erros.append(f"cargos[{i}]: não muda nada")
         if "definir" in c and (c.get("adicionar") or c.get("remover")):
             erros.append(f"cargos[{i}]: use «definir» OU «adicionar/remover», não os dois")
@@ -66,6 +66,28 @@ async def _acesso(g, membro, discord) -> dict[int, tuple[bool, bool, bool]]:
         p = ch.permissions_for(membro)
         saida[ch.id] = (p.view_channel, p.send_messages, p.connect if isinstance(ch, (discord.VoiceChannel, discord.StageChannel)) else False)
     return saida
+
+
+async def _acesso_simulado(g, membro, novos: dict[int, int], discord) -> dict[int, tuple[bool, bool, bool]]:
+    """Acesso efetivo SE as permissões dos cargos fossem as de `novos` (id -> valor). Troca o valor em memória e devolve; não escreve no Discord."""
+    guardados = {}
+    for rid, valor in novos.items():
+        r = g.default_role if rid == g.id else g.get_role(rid)
+        if r is not None:
+            guardados[r] = r._permissions
+            r._permissions = valor
+    try:
+        return await _acesso(g, membro, discord)
+    finally:
+        for r, v in guardados.items():
+            r._permissions = v
+
+
+def _imprimir_perdas(g, nome: str, antes: dict, depois: dict, sufixo: str) -> None:
+    perdas = [(cid, antes[cid], depois[cid]) for cid in antes if cid in depois and any(a and not d for a, d in zip(antes[cid], depois[cid]))]
+    print(f"\nAcesso efetivo de {nome} {sufixo}: {len(perdas)} canal(is) com perda (ver/enviar/conectar):")
+    for cid, a, d in perdas:
+        print(f"  - #{g.get_channel(cid).name} ({cid}): antes={tuple(map(int, a))} depois={tuple(map(int, d))}")
 
 
 async def executar(token: str, guild_id: int, *, plano: dict | None, backup: dict | None, aplicar: bool, pasta: Path) -> int:
@@ -109,11 +131,15 @@ async def executar(token: str, guild_id: int, *, plano: dict | None, backup: dic
                     membro = await g.fetch_member(r.tags.bot_id)
                     antes_bots[r.id] = (membro, await _acesso(g, membro, discord))
                 novo = calcular(r.permissions.value, c, discord.Permissions)
-                salvo["cargos"].append({"id": r.id, "nome": r.name, "antes": r.permissions.value, "depois": novo})
+                salvo["cargos"].append({"id": r.id, "nome": r.name, "antes": r.permissions.value, "depois": novo, "mencionavel_antes": r.mentionable, "mencionavel_depois": c.get("mencionavel", r.mentionable)})
                 tira = [n for n, v in discord.Permissions(r.permissions.value) if v and not discord.Permissions(novo).__getattribute__(n)]
                 poe = [n for n, v in discord.Permissions(novo) if v and not discord.Permissions(r.permissions.value).__getattribute__(n)]
-                print(("[aplicar] " if aplicar else "[simulação] ") + f"{r.name} ({r.id}): tira {tira or '-'} | põe {poe or '-'}")
+                print(("[aplicar] " if aplicar else "[simulação] ") + f"{r.name} ({r.id}): tira {tira or '-'} | põe {poe or '-'}" + (f" | mencionável {r.mentionable}->{c['mencionavel']}" if "mencionavel" in c and c["mencionavel"] != r.mentionable else ""))
             if not aplicar:
+                novos = {i["id"]: i["depois"] for i in salvo["cargos"]}
+                for rid, (membro, antes) in antes_bots.items():
+                    depois = await _acesso_simulado(g, membro, novos, discord)
+                    _imprimir_perdas(g, membro.name, antes, depois, "(simulado)")
                 print("Simulação concluída. Nada foi alterado.")
                 return 0
             pasta.mkdir(parents=True, exist_ok=True)
@@ -122,17 +148,14 @@ async def executar(token: str, guild_id: int, *, plano: dict | None, backup: dic
             print(f"Backup: {arq}")
             for item in salvo["cargos"]:
                 r = g.default_role if item["id"] == guild_id else g.get_role(item["id"])
-                if item["antes"] != item["depois"]:
-                    await r.edit(permissions=discord.Permissions(item["depois"]), reason="Reorganização: menor privilégio")
+                if item["antes"] != item["depois"] or item["mencionavel_antes"] != item["mencionavel_depois"]:
+                    await r.edit(permissions=discord.Permissions(item["depois"]), mentionable=item["mencionavel_depois"], reason="Reorganização: menor privilégio")
                     await asyncio.sleep(0.8)
             await asyncio.sleep(2)
             for rid, (membro, antes) in antes_bots.items():
                 membro = await g.fetch_member(membro.id)
                 depois = await _acesso(g, membro, discord)
-                perdas = [(g.get_channel(cid).name, antes[cid], depois[cid]) for cid in antes if any(a and not d for a, d in zip(antes[cid], depois[cid]))]
-                print(f"\nAcesso efetivo de {membro.name}: {len(perdas)} canal(is) com perda (ver/enviar/conectar):")
-                for nome, a, d in perdas:
-                    print(f"  - #{nome}: antes ver/enviar/conectar={tuple(map(int, a))} depois={tuple(map(int, d))}")
+                _imprimir_perdas(g, membro.name, antes, depois, "")
             print("\nAplicado.")
             return 0
         for item in backup["cargos"]:
@@ -142,7 +165,7 @@ async def executar(token: str, guild_id: int, *, plano: dict | None, backup: dic
                 continue
             print(("[restaurar] " if aplicar else "[simulação] ") + f"{r.name}: {r.permissions.value} -> {item['antes']}")
             if aplicar:
-                await r.edit(permissions=discord.Permissions(item["antes"]), reason="Reorganização: restaurando backup")
+                await r.edit(permissions=discord.Permissions(item["antes"]), mentionable=item.get("mencionavel_antes", r.mentionable), reason="Reorganização: restaurando backup")
                 await asyncio.sleep(0.8)
         return 0
     finally:
