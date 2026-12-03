@@ -5,7 +5,8 @@
   "personalidade": "solaris",
   "versao": "0.1.0",
   "cogs_extras": [
-    "cogs.ecossistema"
+    "cogs.ecossistema",
+    "cogs.espelho"
   ],
   "tiquetes_comunidades": [
     {
