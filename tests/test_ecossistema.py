@@ -143,3 +143,26 @@ def test_sem_canal_de_status_nao_quebra():
 def test_comando_de_eventos_exige_moderador():
     cog = eco.Ecossistema.__new__(eco.Ecossistema)
     assert cog.eventos.checks
+
+
+def test_status_com_banco_novo_reaproveita_o_painel_que_ja_esta_no_canal():
+    async def corpo(b: Banco):
+        await b.set_config("canal_status", 20)
+        canal = _canal_status()
+        cog, _ = _cog(b, canal)
+        eu = 4242
+        cog.bot.user = SimpleNamespace(id=eu)
+        antiga = SimpleNamespace(id=777, author=SimpleNamespace(id=eu), embeds=[SimpleNamespace(title="🔆 Status dos projetos")], edit=AsyncMock())
+        outra = SimpleNamespace(id=888, author=SimpleNamespace(id=eu + 1), embeds=[SimpleNamespace(title="🔆 Status dos projetos")], edit=AsyncMock())
+
+        async def historia(limit=30):
+            for m in (outra, antiga):
+                yield m
+
+        canal.history = historia
+        await cog._atualizar_mensagem(eco.calcular_estados(["vulpus"], {}, time.time()))
+        assert canal.send.await_count == 0 and antiga.edit.await_count == 1 and not outra.edit.await_count
+        assert await b.get_config_int("ecossistema_msg_status") == 777  # lembra do id: da próxima vez nem procura
+
+    com_banco(corpo)
+

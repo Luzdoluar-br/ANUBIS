@@ -129,15 +129,34 @@ class Ecossistema(commands.Cog):
                 await canal.get_partial_message(msg_id).edit(embed=embed)
                 return
         except discord.NotFound:
-            pass  # a equipe apagou a mensagem: posta outra
+            pass  # a equipe apagou a mensagem: procura a que já existe antes de postar outra
         except discord.HTTPException:
             return
+        antiga = await self._achar_painel(canal)  # banco novo (deploy sem volume) esqueceu o id: reaproveita o painel que já está no canal
+        if antiga is not None:
+            try:
+                await antiga.edit(embed=embed)
+                await self.bot.banco.set_config("ecossistema_msg_status", antiga.id)
+                return
+            except discord.HTTPException:
+                return
         try:
             msg = await canal.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
             await self.bot.banco.set_config("ecossistema_msg_status", msg.id)
         except discord.HTTPException:
             log.warning("não consegui postar o status no canal")
 
+    async def _achar_painel(self, canal: discord.TextChannel) -> discord.Message | None:
+        """Última mensagem do próprio bot com o painel de status (evita um painel novo a cada reinício sem banco)."""
+        try:
+            async for m in canal.history(limit=30):
+                if getattr(self.bot, "user", None) is not None and m.author.id == self.bot.user.id and any((e.title or "") == "🔆 Status dos projetos" for e in m.embeds):
+                    return m
+        except (TypeError, AttributeError, discord.HTTPException):
+            return None
+        return None
+
 
 async def setup(bot) -> None:
     await bot.add_cog(Ecossistema(bot))
+
