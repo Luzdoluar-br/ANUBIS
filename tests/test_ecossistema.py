@@ -166,3 +166,49 @@ def test_status_com_banco_novo_reaproveita_o_painel_que_ja_esta_no_canal():
 
     com_banco(corpo)
 
+
+
+def _mural(historico=()):
+    c = MagicMock(spec=discord.TextChannel)
+    c.name = "🖼️・mural"
+    c.send = AsyncMock()
+
+    async def _hist(limit=50):
+        for m in historico:
+            yield m
+    c.history = _hist
+    return c
+
+
+def test_novidade_de_projeto_vira_post_no_mural_e_nao_repete():
+    async def corpo(b: Banco):
+        mural = _mural()
+        cog, _ = _cog(b)
+        cog.bot.get_all_channels = lambda: [mural]
+        await cog._postar_novidade("vulpus", "VULPUS v1.46.0", "Painel do mural no ar")
+        assert mural.send.await_count == 1
+        e = mural.send.await_args.kwargs["embed"]
+        assert e.title == "🆕 VULPUS v1.46.0" and "mural" in e.description
+        # o projeto reenvia a cada reinício: se o título já está no histórico, não posta de novo
+        ja = SimpleNamespace(embeds=[SimpleNamespace(title="🆕 VULPUS v1.46.0")])
+        mural2 = _mural([ja])
+        cog.bot.get_all_channels = lambda: [mural2]
+        await cog._postar_novidade("vulpus", "VULPUS v1.46.0", "Painel do mural no ar")
+        assert mural2.send.await_count == 0
+
+    com_banco(corpo)
+
+
+def test_novidade_sem_canal_mural_nao_quebra():
+    async def corpo(b: Banco):
+        cog, _ = _cog(b)
+        cog.bot.get_all_channels = lambda: []
+        await cog._postar_novidade("vulpus", "x", "y")
+
+    com_banco(corpo)
+
+
+def test_ponte_aceita_o_tipo_novidade():
+    from nucleo.ponte import validar_corpo
+    assert validar_corpo("evento", {"tipo": "novidade", "codigo": "VULPUS v1.46.0", "detalhe": "Algo novo"}) is not None
+    assert validar_corpo("evento", {"tipo": "novidade", "codigo": "x", "detalhe": "veja https://x.com"}) is None

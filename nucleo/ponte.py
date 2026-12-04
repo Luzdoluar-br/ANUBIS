@@ -25,7 +25,7 @@ CAMPOS: dict[str, dict[str, type]] = {
     "heartbeat": {"versao": str, "ping_ms": int, "uptime_s": int},
     "evento": {"tipo": str, "codigo": str, "detalhe": str},
 }
-TIPOS_EVENTO = {"bot_online", "bot_offline", "erro_grave", "alerta_raid", "sincronizacao_falhou"}
+TIPOS_EVENTO = {"bot_online", "bot_offline", "erro_grave", "alerta_raid", "sincronizacao_falhou", "novidade"}
 _PERIGOSO = re.compile(r"[@<>]|https?:|discord\.gg", re.I)
 
 

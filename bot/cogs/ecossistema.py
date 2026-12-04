@@ -135,8 +135,33 @@ class Ecossistema(commands.Cog):
         for r in novos:
             if r["tipo"] in EVENTOS_GRAVES:
                 await enviar_log(self.bot, f"⚠️ {ROTULOS.get(r['projeto'], r['projeto'])}: {r['tipo']}", f"{r['codigo']} {r['detalhe']}".strip() or "Sem detalhe.", 0xE74C3C)
+            elif r["tipo"] == "novidade":
+                await self._postar_novidade(r["projeto"], r["codigo"], r["detalhe"])
         if novos:
             await banco.set_config("ecossistema_ultimo_evento", novos[-1]["id"] + 1)
+
+    def _canal_mural(self) -> discord.TextChannel | None:
+        for canal in self.bot.get_all_channels():
+            if isinstance(canal, discord.TextChannel) and canal.name.lower().endswith("mural"):
+                return canal
+        return None
+
+    async def _postar_novidade(self, projeto: str, codigo: str, detalhe: str) -> None:
+        """Novidade enviada por um projeto (ex.: nova versão) vira um post no mural. Não repete: confere o histórico recente do canal,
+        porque o projeto reenvia a mesma novidade a cada reinício."""
+        canal = self._canal_mural()
+        titulo = f"🆕 {codigo or ROTULOS.get(projeto, projeto)}"
+        if canal is None:
+            return
+        try:
+            async for m in canal.history(limit=50):
+                if any((e.title or "") == titulo for e in m.embeds):
+                    return
+            e = discord.Embed(title=titulo, description=detalhe or "Nova versão no ar.", colour=self.bot.personalidade.atual.cor)
+            e.set_footer(text=f"Novidade da rede · {ROTULOS.get(projeto, projeto)}")
+            await canal.send(embed=e, allowed_mentions=discord.AllowedMentions.none())
+        except discord.HTTPException:
+            log.warning("não consegui postar a novidade no mural")
 
     async def _atualizar_mensagem(self, estados: dict[str, dict]) -> None:
         canal_id = await self.bot.banco.get_config_int("canal_status")
