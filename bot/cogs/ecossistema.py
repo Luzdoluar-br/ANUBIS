@@ -35,13 +35,34 @@ def mudancas(antes: dict[str, str], depois: dict[str, dict]) -> list[tuple[str, 
     return [(p, antes[p], d["estado"]) for p, d in depois.items() if p in antes and antes[p] != d["estado"]]
 
 
+def _ha(segundos: int) -> str:
+    if segundos < 10:
+        return "agora mesmo"
+    if segundos < 90:
+        return f"há {segundos} s"
+    if segundos < 5400:
+        return f"há {round(segundos / 60)} min"
+    return f"há {round(segundos / 3600)} h"
+
+
 def montar_embed(estados: dict[str, dict], agora: float, cor: int) -> discord.Embed:
+    ordem = {"online": 0, "atrasado": 1, "offline": 2, "sem_sinal": 3}
     linhas = []
-    for p, d in estados.items():
-        quando = f" · visto há {max(0, int(agora - d['ultimo_visto']))}s" if d["ultimo_visto"] else ""
+    for p, d in sorted(estados.items(), key=lambda kv: (ordem[kv[1]["estado"]], kv[0])):
+        quando = f" · {_ha(max(0, int(agora - d['ultimo_visto'])))}" if d["ultimo_visto"] else ""
         versao = f" · v{d['versao']}" if d["versao"] else ""
-        linhas.append(f"{ICONES[d['estado']]} **{ROTULOS.get(p, p)}** — {TEXTO_ESTADO[d['estado']]}{versao}{quando}")
-    e = discord.Embed(title="🔆 Status dos projetos", description="\n".join(linhas) or "Nenhum projeto registrado ainda.", colour=cor)
+        texto = "aguardando o primeiro sinal" if d["estado"] == "sem_sinal" else TEXTO_ESTADO[d["estado"]]
+        linhas.append(f"{ICONES[d['estado']]} **{ROTULOS.get(p, p)}** — {texto}{versao}{quando}")
+    no_ar = sum(1 for d in estados.values() if d["estado"] == "online")
+    com_sinal = [d["estado"] for d in estados.values() if d["estado"] != "sem_sinal"]
+    if any(x == "offline" for x in com_sinal):
+        cor = 0xE74C3C       # alguém caiu
+    elif any(x == "atrasado" for x in com_sinal):
+        cor = 0xF1C40F       # alguém atrasou
+    elif com_sinal:
+        cor = 0x2ECC71       # tudo que já deu sinal está de pé
+    resumo = f"**{no_ar} de {len(estados)} no ar**" if estados else ""
+    e = discord.Embed(title="🔆 Status dos projetos", description=(resumo + "\n\n" if resumo else "") + ("\n".join(linhas) or "Nenhum projeto registrado ainda."), colour=cor)
     e.set_footer(text="Atualizado automaticamente a cada minuto. Só estado de operação, nada de dentro das comunidades.")
     return e
 
