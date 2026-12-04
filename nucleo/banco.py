@@ -59,6 +59,12 @@ MIGRACOES: list[str] = [
     );
     CREATE TABLE ponte_nonces (nonce TEXT PRIMARY KEY, ts INTEGER NOT NULL);
     """,
+    # 2: tíquete com quem assumiu, comunidade de origem e lembrete de espera (SLA) já enviado
+    """
+    ALTER TABLE tiquetes ADD COLUMN assumido_por TEXT NOT NULL DEFAULT '';
+    ALTER TABLE tiquetes ADD COLUMN comunidade TEXT NOT NULL DEFAULT '';
+    ALTER TABLE tiquetes ADD COLUMN lembrado INTEGER NOT NULL DEFAULT 0;
+    """,
 ]
 
 

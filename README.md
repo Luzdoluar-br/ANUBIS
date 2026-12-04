@@ -23,7 +23,7 @@ Cada projeto continua com bot, banco, personalidade e configuração **próprios
 pip install -r requirements-dev.txt
 python -m pytest -q
 ```
-Variáveis de ambiente (veja `.env.example`; nunca commite valores): `DISCORD_TOKEN`, `GUILD_ID`, `PROJETO`, `DATA_DIR`, `DONO_IDS`, `PORT`, `ANUBIS_URL`, `ANUBIS_SEGREDO`, `IA_PROVEDOR`, `IA_API_KEY`, `IA_MODELO`. A Solaris ainda lê `SEGREDO_VULPUS`, `SEGREDO_ISTAR`, `SEGREDO_SONHE`, `SEGREDO_PCTC`.
+Variáveis de ambiente (veja `.env.example`; nunca commite valores): `DISCORD_TOKEN`, `GUILD_ID`, `PROJETO`, `DATA_DIR`, `DONO_IDS`, `PORT`, `ANUBIS_URL`, `ANUBIS_SEGREDO`, `ANUBIS_SITE_URL`, `ANUBIS_SITE_SEGREDO` (campanhas de parceria; só na Solaris), `IA_PROVEDOR`, `IA_API_KEY`, `IA_MODELO`. A Solaris ainda lê `SEGREDO_VULPUS`, `SEGREDO_ISTAR`, `SEGREDO_SONHE`, `SEGREDO_PCTC`.
 
 ## Railway
 `railway.json` já define `python bot/main.py` e reinício em falha. Crie um **volume** e aponte `DATA_DIR` para ele (o banco fica lá). No portal do Discord, ligue os intents **Server Members** e **Message Content**.

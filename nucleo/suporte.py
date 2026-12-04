@@ -1,13 +1,14 @@
 """Suporte da comunidade: tíquetes (canal privado), sugestões e denúncias. Botões persistentes (sobrevivem a reinício)."""
 from __future__ import annotations
 
+import io
 import logging
 import time
 from collections import defaultdict, deque
 
 import discord
 from discord import app_commands
-from discord.ext import commands
+from discord.ext import commands, tasks
 
 from . import util
 from .banco import agora
@@ -18,6 +19,7 @@ log = logging.getLogger("anubis.suporte")
 DENUNCIAS_POR_HORA = 3
 SUGESTOES_POR_HORA = 5
 TIQUETES_ABERTOS_MAX = 1
+SLA_PADRAO_MIN = 60  # tíquete sem ninguém da equipe há tanto tempo recebe um lembrete (config `tiquete_sla_min` muda)
 
 
 def estourou_limite(tempos: deque, agora_s: float, maximo: int, janela_s: float = 3600) -> bool:
@@ -82,7 +84,43 @@ class BotaoFecharTiquete(discord.ui.DynamicItem[discord.ui.Button], template=r"a
         return cls(int(match["id"]))
 
     async def callback(self, interaction: discord.Interaction) -> None:
-        await _cog(interaction).fechar_tiquete(interaction, self.tid)
+        await _cog(interaction).pedir_fechamento(interaction, self.tid)
+
+
+class BotaoAssumirTiquete(discord.ui.DynamicItem[discord.ui.Button], template=r"anubis:tiquete:assumir:(?P<id>[0-9]+)"):
+    def __init__(self, tid: int) -> None:
+        super().__init__(discord.ui.Button(label="Assumir", style=discord.ButtonStyle.success, custom_id=f"anubis:tiquete:assumir:{tid}", emoji="🙋"))
+        self.tid = tid
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match):  # noqa: ANN001
+        return cls(int(match["id"]))
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await _cog(interaction).assumir_tiquete(interaction, self.tid)
+
+
+class ConfirmarFechamento(discord.ui.View):
+    """Pergunta antes de fechar (só quem clicou responde); fechar tranca o canal e guarda a transcrição."""
+
+    def __init__(self, cog: "Suporte", tid: int, quem_id: int) -> None:
+        super().__init__(timeout=60)
+        self.cog, self.tid, self.quem_id = cog, tid, quem_id
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.quem_id:
+            await interaction.response.send_message("Só quem pediu pode confirmar.", ephemeral=True)
+            return False
+        return True
+
+    @discord.ui.button(label="Sim, fechar", style=discord.ButtonStyle.danger, emoji="🔒")
+    async def sim(self, interaction: discord.Interaction, botao: discord.ui.Button) -> None:
+        await interaction.response.edit_message(content="🔒 Fechando…", view=None)
+        await self.cog.fechar_tiquete(interaction, self.tid)
+
+    @discord.ui.button(label="Não", style=discord.ButtonStyle.secondary)
+    async def nao(self, interaction: discord.Interaction, botao: discord.ui.Button) -> None:
+        await interaction.response.edit_message(content="Certo, o tíquete continua aberto.", view=None)
 
 
 class BotaoDenuncia(discord.ui.DynamicItem[discord.ui.Button], template=r"anubis:den:(?P<acao>assumir|arquivar):(?P<id>[0-9]+)"):
@@ -121,7 +159,11 @@ class Suporte(commands.Cog):
         self._sug: dict[int, deque] = defaultdict(deque)
 
     async def cog_load(self) -> None:
-        self.bot.add_dynamic_items(BotaoAbrirTiquete, BotaoFecharTiquete, BotaoDenuncia)
+        self.bot.add_dynamic_items(BotaoAbrirTiquete, BotaoFecharTiquete, BotaoAssumirTiquete, BotaoDenuncia)
+        self.checar_sla.start()
+
+    async def cog_unload(self) -> None:
+        self.checar_sla.cancel()
 
     def comunidades(self) -> list[dict]:
         """Comunidades que recebem tíquetes neste bot (`tiquetes_comunidades` no projeto.json). Vazio = atendimento comum, sem seletor."""
@@ -179,8 +221,10 @@ class Suporte(commands.Cog):
         except (discord.Forbidden, discord.HTTPException) as e:
             await self.bot.banco.auditar("tiquete:abrir", membro.id, "", "falha", type(e).__name__)
             return await responder(inter, util.explicar_erro_discord(e))
-        tid = await self.bot.banco.executar("INSERT INTO tiquetes (canal_id, usuario_id, assunto, criado_em) VALUES (?, ?, ?, ?)", (str(canal.id), str(membro.id), assunto[:100], agora()))
+        tid = await self.bot.banco.executar("INSERT INTO tiquetes (canal_id, usuario_id, assunto, criado_em, comunidade) VALUES (?, ?, ?, ?, ?)",
+                                            (str(canal.id), str(membro.id), assunto[:100], agora(), comunidade or ""))
         view = discord.ui.View(timeout=None)
+        view.add_item(BotaoAssumirTiquete(tid))
         view.add_item(BotaoFecharTiquete(tid))
         nome_com = next((c["nome"] for c in self.comunidades() if c["chave"] == comunidade), None)
         embed = discord.Embed(title=f"Tíquete #{tid} · {assunto[:200]}", description=(detalhes or "Sem detalhes.")[:1500], colour=self.bot.personalidade.atual.cor)
@@ -210,6 +254,8 @@ class Suporte(commands.Cog):
             await self.bot.banco.auditar("tiquete:fechar", membro.id, tid, "negado", "sem permissão")
             return await responder(inter, "Só quem abriu ou a equipe fecha o tíquete.")
         canal = inter.channel
+        if not await self._guardar_transcricao(canal, linha, membro):
+            return await responder(inter, "⚠️ Não consegui guardar a transcrição no canal de logs, então **mantive o tíquete aberto**. Confira minhas permissões lá e tente fechar de novo.")
         await self.bot.banco.executar("UPDATE tiquetes SET estado = 'fechado', fechado_em = ? WHERE id = ?", (agora(), tid))
         await self.bot.banco.auditar("tiquete:fechar", membro.id, tid, "ok")
         await responder(inter, "Tíquete fechado. O canal fica guardado para a equipe (nada é apagado).", ephemeral=False)
@@ -221,6 +267,84 @@ class Suporte(commands.Cog):
                 await canal.edit(name=f"fechado-{tid}", reason="tíquete fechado")
             except discord.HTTPException:
                 log.warning("não consegui trancar o canal do tíquete %s", tid)
+
+    async def _pode_atender(self, membro: discord.abc.User, canal: object) -> bool:
+        nivel = await util.nivel_do_membro(self.bot, membro) if isinstance(membro, discord.Member) else 0
+        return nivel >= NIVEL_MODERADOR or await self._equipe_da_comunidade(membro, canal)
+
+    async def assumir_tiquete(self, inter: discord.Interaction, tid: int) -> None:
+        linha = await self.bot.banco.um("SELECT * FROM tiquetes WHERE id = ?", (tid,))
+        if linha is None or linha["estado"] != "aberto":
+            return await responder(inter, "Esse tíquete já foi fechado.")
+        if not await self._pode_atender(inter.user, inter.channel):
+            await self.bot.banco.auditar("tiquete:assumir", inter.user.id, tid, "negado", "sem permissão")
+            return await responder(inter, "Só a equipe assume um tíquete.")
+        await self.bot.banco.executar("UPDATE tiquetes SET assumido_por = ? WHERE id = ? AND estado = 'aberto' AND assumido_por = ''", (str(inter.user.id), tid))
+        quem = (await self.bot.banco.um("SELECT assumido_por FROM tiquetes WHERE id = ?", (tid,)))["assumido_por"]
+        if quem != str(inter.user.id):  # alguém assumiu um instante antes
+            return await responder(inter, f"Esse tíquete já foi assumido por <@{quem}>.")
+        await self.bot.banco.auditar("tiquete:assumir", inter.user.id, tid, "ok")
+        await responder(inter, f"🙋 {inter.user.mention} assumiu este tíquete.", ephemeral=False)
+
+    async def pedir_fechamento(self, inter: discord.Interaction, tid: int) -> None:
+        linha = await self.bot.banco.um("SELECT * FROM tiquetes WHERE id = ?", (tid,))
+        if linha is None or linha["estado"] != "aberto":
+            return await responder(inter, "Esse tíquete já foi fechado.")
+        if str(inter.user.id) != linha["usuario_id"] and not await self._pode_atender(inter.user, inter.channel):
+            await self.bot.banco.auditar("tiquete:fechar", inter.user.id, tid, "negado", "sem permissão")
+            return await responder(inter, "Só quem abriu ou a equipe fecha o tíquete.")
+        await inter.response.send_message("Fechar este tíquete? A conversa fica guardada para a equipe.", view=ConfirmarFechamento(self, tid, inter.user.id), ephemeral=True)
+
+    async def _guardar_transcricao(self, canal: object, linha: object, quem: discord.abc.User) -> bool:
+        """Manda a conversa (texto) ao canal de logs. Sem canal de logs configurado não há onde guardar e o fechamento segue; se havia e falhou, não fecha."""
+        canal_id = await self.bot.banco.get_config_int("canal_logs")
+        destino = self.bot.get_channel(canal_id) if canal_id else None
+        if destino is None or not isinstance(canal, discord.TextChannel):
+            return True
+        try:
+            linhas = [f"Tíquete #{linha['id']} · canal #{canal.name} · aberto por {linha['usuario_id']} · assunto: {linha['assunto']}", "-" * 60]
+            async for m in canal.history(limit=1000, oldest_first=True):
+                texto = m.content or ("[embed]" if m.embeds else "")
+                anexos = " ".join(a.url for a in m.attachments)
+                linhas.append(f"[{m.created_at:%d/%m/%Y %H:%M}] {m.author} ({m.author.id}): {texto} {anexos}".rstrip())
+            arquivo = discord.File(io.BytesIO("\n".join(linhas).encode("utf-8")), filename=f"tiquete-{linha['id']}.txt")
+            e = discord.Embed(title=f"Transcrição do tíquete #{linha['id']}", colour=0x3498DB)
+            e.add_field(name="Aberto por", value=f"<@{linha['usuario_id']}>")
+            if linha["assumido_por"]:
+                e.add_field(name="Atendido por", value=f"<@{linha['assumido_por']}>")
+            if linha["comunidade"]:
+                e.add_field(name="Comunidade", value=str(linha["comunidade"]))
+            e.add_field(name="Fechado por", value=quem.mention)
+            await destino.send(embed=e, file=arquivo, allowed_mentions=SEM_MENCOES)
+            return True
+        except Exception:
+            log.exception("falha ao guardar a transcrição do tíquete %s", linha["id"])
+            return False
+
+    @tasks.loop(minutes=10)
+    async def checar_sla(self) -> None:
+        """Tíquete aberto e sem ninguém da equipe que assumiu: lembra a equipe daquela comunidade, uma vez só."""
+        try:
+            minutos = await self.bot.banco.get_config_int("tiquete_sla_min") or SLA_PADRAO_MIN
+            pendentes = await self.bot.banco.todos("SELECT * FROM tiquetes WHERE estado = 'aberto' AND assumido_por = '' AND lembrado = 0 AND criado_em <= ?", (agora() - minutos * 60,))
+            for t in pendentes:
+                canal = self.bot.get_channel(int(t["canal_id"]))
+                if canal is None:
+                    await self.bot.banco.executar("UPDATE tiquetes SET estado = 'fechado', fechado_em = ? WHERE id = ?", (agora(), t["id"]))
+                    continue
+                equipe = await self._cargos_da_equipe(canal.guild, t["comunidade"] or None)
+                try:
+                    await canal.send(f"⏰ Este tíquete espera há mais de {minutos} min. {' '.join(r.mention for r in equipe) or 'Equipe'}, alguém pode assumir?",
+                                     allowed_mentions=discord.AllowedMentions(roles=equipe))
+                except discord.HTTPException:
+                    log.warning("não consegui lembrar do tíquete %s", t["id"])
+                await self.bot.banco.executar("UPDATE tiquetes SET lembrado = 1 WHERE id = ?", (t["id"],))
+        except Exception:
+            log.exception("erro no lembrete de espera dos tíquetes")
+
+    @checar_sla.before_loop
+    async def _antes_do_sla(self) -> None:
+        await self.bot.wait_until_ready()
 
     # ------------------------------------------------------------------ sugestões
     @app_commands.command(name="sugerir", description="Envia uma sugestão para a comunidade votar")
