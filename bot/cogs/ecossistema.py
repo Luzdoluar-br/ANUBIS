@@ -19,6 +19,7 @@ ROTULOS = {"anubis": "ANÚBIS · Solaris", "vulpus": "VULPUS · Kiza", "istar": 
 ICONES = {"online": "🟢", "atrasado": "🟡", "offline": "🔴", "sem_sinal": "⚪"}
 TEXTO_ESTADO = {"online": "no ar", "atrasado": "atrasado", "offline": "fora do ar", "sem_sinal": "sem sinal ainda"}
 EVENTOS_GRAVES = {"erro_grave", "alerta_raid", "sincronizacao_falhou"}
+PAINEL_MURAL = "Mural da rede"  # título do painel fixo do mural: ele sempre volta para o fim do canal depois de uma novidade
 
 
 def calcular_estados(esperados: list[str], vistos: dict[str, dict], agora: float) -> dict[str, dict]:
@@ -68,6 +69,7 @@ def montar_embed(estados: dict[str, dict], agora: float, cor: int) -> discord.Em
 
 
 class Ecossistema(commands.Cog):
+    _mural_conferido = False  # vira True depois da primeira conferência do painel do mural em cada início
     def __init__(self, bot) -> None:
         self.bot = bot
         self._ultimo_edit = 0.0
@@ -122,6 +124,14 @@ class Ecossistema(commands.Cog):
             await enviar_log(self.bot, f"{ICONES[novo]} {ROTULOS.get(projeto, projeto)}: {TEXTO_ESTADO[velho]} → {TEXTO_ESTADO[novo]}", "Mudança de estado detectada pelo farol.", 0xE74C3C if piora else 0x2ECC71)
         await banco.set_config("ecossistema_estados", json.dumps({p: d["estado"] for p, d in estados.items()}))
         await self._eventos_novos()
+        if not self._mural_conferido:  # uma vez por início: se alguma novidade já desceu por cima do painel, ele volta para o fim
+            canal = self._canal_mural()
+            if canal is not None:
+                try:
+                    await self._descer_painel(canal, so_se_preciso=True)
+                except discord.HTTPException:
+                    log.warning("não consegui conferir o painel do mural")
+            self._mural_conferido = True
         await self._atualizar_mensagem(estados)
 
     async def _eventos_novos(self) -> None:
@@ -141,7 +151,7 @@ class Ecossistema(commands.Cog):
             await banco.set_config("ecossistema_ultimo_evento", novos[-1]["id"] + 1)
 
     def _canal_mural(self) -> discord.TextChannel | None:
-        for canal in self.bot.get_all_channels():
+        for canal in getattr(self.bot, "get_all_channels", list)():
             if isinstance(canal, discord.TextChannel) and canal.name.lower().endswith("mural"):
                 return canal
         return None
@@ -160,8 +170,37 @@ class Ecossistema(commands.Cog):
             e = discord.Embed(title=titulo, description=detalhe or "Nova versão no ar.", colour=self.bot.personalidade.atual.cor)
             e.set_footer(text=f"Novidade da rede · {ROTULOS.get(projeto, projeto)}")
             await canal.send(embed=e, allowed_mentions=discord.AllowedMentions.none())
+            await self._descer_painel(canal)
         except discord.HTTPException:
             log.warning("não consegui postar a novidade no mural")
+
+    async def _descer_painel(self, canal: discord.TextChannel, so_se_preciso: bool = False) -> bool:
+        """Reposta o painel "Mural da rede" (mesmo embed e mesmos botões) no fim do canal e apaga o antigo, para ele não ficar lá em cima.
+        `so_se_preciso`: não faz nada se o painel já for a última mensagem. Devolve se reposicionou."""
+        meu_id = getattr(getattr(self.bot, "user", None), "id", None)
+        painel, ultima = None, True
+        primeira = True
+        async for m in canal.history(limit=100):
+            e_painel = getattr(getattr(m, "author", None), "id", None) == meu_id and any(PAINEL_MURAL in (e.title or "") for e in getattr(m, "embeds", []))
+            if e_painel:
+                painel = m
+                ultima = primeira
+                break
+            primeira = False
+        if painel is None or (so_se_preciso and ultima):
+            return False
+        view = discord.ui.View(timeout=None)
+        for linha in getattr(painel, "components", None) or []:
+            for c in getattr(linha, "children", None) or []:
+                if getattr(c, "url", None):
+                    view.add_item(discord.ui.Button(label=c.label, url=c.url, emoji=c.emoji))
+        embeds = [discord.Embed.from_dict(e.to_dict()) for e in painel.embeds]
+        await canal.send(embeds=embeds, view=view, allowed_mentions=discord.AllowedMentions.none())
+        try:
+            await painel.delete()
+        except discord.HTTPException:
+            log.warning("não consegui apagar o painel antigo do mural")
+        return True
 
     async def _atualizar_mensagem(self, estados: dict[str, dict]) -> None:
         canal_id = await self.bot.banco.get_config_int("canal_status")

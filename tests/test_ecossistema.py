@@ -212,3 +212,29 @@ def test_ponte_aceita_o_tipo_novidade():
     from nucleo.ponte import validar_corpo
     assert validar_corpo("evento", {"tipo": "novidade", "codigo": "VULPUS v1.46.0", "detalhe": "Algo novo"}) is not None
     assert validar_corpo("evento", {"tipo": "novidade", "codigo": "x", "detalhe": "veja https://x.com"}) is None
+
+
+def test_painel_do_mural_desce_para_o_fim_depois_de_uma_novidade():
+    async def corpo(b: Banco):
+        meu = 4242
+        botao = SimpleNamespace(url="https://site/ecossistema/", label="Ver o sistema orbital", emoji=None)
+        painel = MagicMock()
+        painel.author = SimpleNamespace(id=meu)
+        painel.embeds = [discord.Embed(title="🖼️ Mural da rede", description="texto")]
+        painel.components = [SimpleNamespace(children=[botao])]
+        painel.delete = AsyncMock()
+        outra = SimpleNamespace(author=SimpleNamespace(id=meu), embeds=[SimpleNamespace(title="🆕 VULPUS v1.46.0", to_dict=lambda: {})])
+        mural = _mural([outra, painel])  # o painel ficou para trás da novidade
+        cog, _ = _cog(b)
+        cog.bot.user = SimpleNamespace(id=meu)
+        assert await cog._descer_painel(mural, so_se_preciso=True) is True
+        enviado = mural.send.await_args.kwargs
+        assert enviado["embeds"][0].title == "🖼️ Mural da rede" and len(enviado["view"].children) == 1
+        painel.delete.assert_awaited_once()
+        # já é a última mensagem: não mexe
+        mural2 = _mural([painel])
+        painel.delete.reset_mock()
+        assert await cog._descer_painel(mural2, so_se_preciso=True) is False
+        assert mural2.send.await_count == 0 and painel.delete.await_count == 0
+
+    com_banco(corpo)
