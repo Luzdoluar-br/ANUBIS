@@ -30,6 +30,7 @@ Variáveis de ambiente (veja `.env.example`; nunca commite valores): `DISCORD_TO
 
 ## Central de Atendimento (tíquetes de toda a rede)
 `/tiquete painel` publica o botão. Quem toca escolhe a comunidade (VULPUS, SONHE ou ANÚBIS), preenche o formulário e o canal nasce na categoria daquela comunidade, visível só para a pessoa e para a equipe dela (cargos `🦊 VULPUS · Equipe`, `🌙 SONHE · Equipe`). As comunidades vêm de `tiquetes_comunidades` em `bot/projeto.json`.
+**Chat interno:** cada tíquete nasce com um tópico privado (`interno-N`) dentro do canal. Só a equipe vê (cargo com *Gerenciar tópicos*); quem abriu o tíquete não vê nem é avisado. Quem assume o tíquete entra no tópico; ao fechar, ele é arquivado e vai junto na transcrição. Desligue com `tiquete_interno` = `0` na config.
 Os tíquetes da VULPUS e do SONHE continuam nos próprios servidores até o dono decidir migrar (a pessoa precisa estar no servidor da Anúbis e a equipe precisa receber o cargo lá).
 
 ## Organizar um servidor que já existe

@@ -65,6 +65,10 @@ MIGRACOES: list[str] = [
     ALTER TABLE tiquetes ADD COLUMN comunidade TEXT NOT NULL DEFAULT '';
     ALTER TABLE tiquetes ADD COLUMN lembrado INTEGER NOT NULL DEFAULT 0;
     """,
+    # 3: chat interno do tíquete (tópico privado que só a equipe vê)
+    """
+    ALTER TABLE tiquetes ADD COLUMN interno_id TEXT NOT NULL DEFAULT '';
+    """,
 ]
 
 

@@ -210,11 +210,14 @@ class Suporte(commands.Cog):
         categoria_id = (await self.bot.banco.get_config_int(f"categoria_tiquetes_{comunidade}") if comunidade else None) or await self.bot.banco.get_config_int("categoria_tiquetes")
         categoria = guild.get_channel(categoria_id) if categoria_id else None
         equipe = await self._cargos_da_equipe(guild, comunidade)
-        ow: dict = {guild.default_role: discord.PermissionOverwrite(view_channel=False), membro: discord.PermissionOverwrite(view_channel=True, send_messages=True, attach_files=True, read_message_history=True)}
+        # quem abriu não cria nem escreve em tópicos; a equipe tem "gerenciar tópicos", que é o que deixa ver o chat interno (tópico privado) sem entrar nele
+        ow: dict = {guild.default_role: discord.PermissionOverwrite(view_channel=False), membro: discord.PermissionOverwrite(
+            view_channel=True, send_messages=True, attach_files=True, read_message_history=True, create_public_threads=False, create_private_threads=False, send_messages_in_threads=False)}
         for r in equipe:
-            ow[r] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True, manage_messages=True)
+            ow[r] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True, manage_messages=True, manage_threads=True, send_messages_in_threads=True)
         if guild.me is not None:
-            ow[guild.me] = discord.PermissionOverwrite(view_channel=True, send_messages=True, embed_links=True, read_message_history=True, manage_channels=True)
+            ow[guild.me] = discord.PermissionOverwrite(view_channel=True, send_messages=True, embed_links=True, read_message_history=True, manage_channels=True,
+                                                       manage_threads=True, create_private_threads=True, send_messages_in_threads=True)
         try:
             canal = await guild.create_text_channel(f"tiquete-{membro.name}"[:90], category=categoria if isinstance(categoria, discord.CategoryChannel) else None, overwrites=ow,
                                                     topic=f"Tíquete de {membro.id}" + (f" · {comunidade}" if comunidade else ""), reason=f"Tíquete aberto por {membro}")
@@ -231,9 +234,46 @@ class Suporte(commands.Cog):
         if nome_com:
             embed.set_footer(text=f"Comunidade: {nome_com}")
         await canal.send(f"{membro.mention}, a equipe já vai te responder.", embed=embed, view=view, allowed_mentions=discord.AllowedMentions(users=[membro]))
+        interno = await self._criar_interno(canal, tid, membro, assunto, nome_com)
         await self.bot.banco.auditar("tiquete:abrir", membro.id, canal.id, "ok", f"#{tid}" + (f" · {comunidade}" if comunidade else ""))
-        await enviar_log(self.bot, f"Tíquete #{tid} aberto" + (f" · {nome_com}" if nome_com else ""), f"{membro.mention} · {assunto[:100]} · {canal.mention}", 0x3498DB)
+        await enviar_log(self.bot, f"Tíquete #{tid} aberto" + (f" · {nome_com}" if nome_com else ""),
+                         f"{membro.mention} · {assunto[:100]} · {canal.mention}" + (f" · 💬 chat interno: {interno.mention}" if interno is not None else ""), 0x3498DB)
         await responder(inter, f"Tíquete criado: {canal.mention}")
+
+    async def _criar_interno(self, canal: discord.TextChannel, tid: int, membro: discord.Member, assunto: str, nome_com: str | None) -> discord.Thread | None:
+        """Chat interno do tíquete: tópico PRIVADO dentro do canal, que só a equipe vê (quem abriu não vê nem é avisado). Desligue com `tiquete_interno` = 0.
+        Nunca derruba a abertura do tíquete: se falhar, o tíquete segue sem o chat."""
+        if await self.bot.banco.get_config("tiquete_interno", "1") == "0":
+            return None
+        try:
+            topico = await canal.create_thread(name=f"interno-{tid}"[:90], type=discord.ChannelType.private_thread, invitable=False, auto_archive_duration=10080,
+                                               reason=f"Chat interno do tíquete #{tid}")
+            e = discord.Embed(title=f"💬 Chat interno · tíquete #{tid}", colour=0x95A5A6, description=(
+                "Só a **equipe** vê esta conversa. **Quem abriu o tíquete não vê** e não é avisado. Use aqui para combinar e decidir; "
+                f"o que for para a pessoa vai no canal do tíquete ({canal.mention}).\n\nAo fechar o tíquete este chat é arquivado e entra na transcrição."))
+            e.add_field(name="Aberto por", value=membro.mention)
+            e.add_field(name="Assunto", value=assunto[:200] or "—")
+            if nome_com:
+                e.add_field(name="Comunidade", value=nome_com)
+            await topico.send(embed=e, allowed_mentions=SEM_MENCOES)
+            await self.bot.banco.executar("UPDATE tiquetes SET interno_id = ? WHERE id = ?", (str(topico.id), tid))
+            return topico
+        except Exception:
+            log.warning("não consegui criar o chat interno do tíquete %s", tid, exc_info=True)
+            return None
+
+    async def _topico_interno(self, linha: object) -> discord.Thread | None:
+        """O tópico interno de um tíquete (None se não existe, foi apagado ou não dá para achar)."""
+        bruto = str(linha["interno_id"] or "") if "interno_id" in linha.keys() else ""  # type: ignore[attr-defined]
+        if not bruto.isdigit():
+            return None
+        achado = self.bot.get_channel(int(bruto))
+        if achado is None:
+            try:
+                achado = await self.bot.fetch_channel(int(bruto))
+            except discord.HTTPException:
+                return None
+        return achado if isinstance(achado, discord.Thread) else None
 
     async def _equipe_da_comunidade(self, membro: discord.abc.User, canal: object) -> bool:
         """A equipe de uma comunidade (cargo eq_<comunidade>) fecha os tíquetes DAQUELA comunidade (a comunidade vem do tópico do canal)."""
@@ -267,6 +307,12 @@ class Suporte(commands.Cog):
                 await canal.edit(name=f"fechado-{tid}", reason="tíquete fechado")
             except discord.HTTPException:
                 log.warning("não consegui trancar o canal do tíquete %s", tid)
+        topico = await self._topico_interno(linha)
+        if topico is not None:
+            try:
+                await topico.edit(archived=True, locked=True, reason="tíquete fechado")
+            except discord.HTTPException:
+                log.warning("não consegui arquivar o chat interno do tíquete %s", tid)
 
     async def _pode_atender(self, membro: discord.abc.User, canal: object) -> bool:
         nivel = await util.nivel_do_membro(self.bot, membro) if isinstance(membro, discord.Member) else 0
@@ -285,6 +331,13 @@ class Suporte(commands.Cog):
             return await responder(inter, f"Esse tíquete já foi assumido por <@{quem}>.")
         await self.bot.banco.auditar("tiquete:assumir", inter.user.id, tid, "ok")
         await responder(inter, f"🙋 {inter.user.mention} assumiu este tíquete.", ephemeral=False)
+        topico = await self._topico_interno(linha)
+        if topico is not None:  # quem assume entra no chat interno (passa a ser avisado) e recebe o atalho, só para si
+            try:
+                await topico.add_user(inter.user)
+                await responder(inter, f"💬 Chat interno do tíquete: {topico.mention}")
+            except discord.HTTPException:
+                log.warning("não consegui pôr %s no chat interno do tíquete %s", inter.user.id, tid)
 
     async def pedir_fechamento(self, inter: discord.Interaction, tid: int) -> None:
         linha = await self.bot.banco.um("SELECT * FROM tiquetes WHERE id = ?", (tid,))
@@ -307,6 +360,12 @@ class Suporte(commands.Cog):
                 texto = m.content or ("[embed]" if m.embeds else "")
                 anexos = " ".join(a.url for a in m.attachments)
                 linhas.append(f"[{m.created_at:%d/%m/%Y %H:%M}] {m.author} ({m.author.id}): {texto} {anexos}".rstrip())
+            topico = await self._topico_interno(linha)
+            if topico is not None:
+                linhas += ["", "=" * 60, "CONVERSA INTERNA DA EQUIPE (a pessoa que abriu o tíquete não via)", "=" * 60]
+                async for m in topico.history(limit=1000, oldest_first=True):
+                    texto = m.content or ("[embed]" if m.embeds else "")
+                    linhas.append(f"[{m.created_at:%d/%m/%Y %H:%M}] {m.author} ({m.author.id}): {texto}".rstrip())
             arquivo = discord.File(io.BytesIO("\n".join(linhas).encode("utf-8")), filename=f"tiquete-{linha['id']}.txt")
             e = discord.Embed(title=f"Transcrição do tíquete #{linha['id']}", colour=0x3498DB)
             e.add_field(name="Aberto por", value=f"<@{linha['usuario_id']}>")
